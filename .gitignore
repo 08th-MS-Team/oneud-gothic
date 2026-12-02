@@ -1,0 +1,5 @@
+build/
+release_files/
+.venv/
+__pycache__/
+*.pyc
