@@ -1,7 +1,11 @@
 #!fontforge --lang=py -script
 
-# Intel One Mono (欧文) と BIZ UDゴシック (和文) を合成する前処理を行う。
+# 欧文フォントと BIZ UDゴシック (和文) を合成する前処理を行う。
 # UDEV Gothic (https://github.com/yuru7/udev-gothic) の fontforge_script.py を参考にしている。
+#
+# 使い方: fontforge -script fontforge_script.py --family <name> [options]
+#   <name> は fonts/ 以下のディレクトリ名 (例: oneud-gothic)。
+#   共通設定 build.ini を読んだあと、fonts/<name>/font.ini で上書きする。
 #
 # 出力は 欧文 (-eng.ttf) と 和文 (-jp.ttf) の 2 ファイルで、
 # fonttools_script.py がヒンティングとマージを行う。
@@ -16,16 +20,43 @@ from decimal import ROUND_HALF_UP, Decimal
 import fontforge
 import psMat
 
-# iniファイルを読み込む
+
+def find_family():
+    """--family の値を取り出す (他のオプションより先に設定を読むため)"""
+    args = sys.argv[1:]
+    if "--family" in args:
+        i = args.index("--family")
+        if i + 1 < len(args):
+            return args[i + 1]
+    print("Error: --family <name> を指定してください (fonts/ 以下のディレクトリ名)")
+    sys.exit(1)
+
+
+FAMILY = find_family()
+FAMILY_DIR = f"fonts/{FAMILY}"
+FAMILY_INI = f"{FAMILY_DIR}/font.ini"
+if not os.path.isfile(FAMILY_INI):
+    print(f"Error: {FAMILY_INI} が見つかりません")
+    sys.exit(1)
+
+# iniファイルを読み込む (共通設定 → ファミリー設定の順で上書き)
 settings = configparser.ConfigParser(inline_comment_prefixes=None)
-settings.read("build.ini", encoding="utf-8")
+settings.read(["build.ini", FAMILY_INI], encoding="utf-8")
 
 VERSION = settings.get("DEFAULT", "VERSION")
 FONT_NAME = settings.get("DEFAULT", "FONT_NAME")
 JP_FONT = settings.get("DEFAULT", "JP_FONT")
 ENG_FONT = settings.get("DEFAULT", "ENG_FONT")
-SOURCE_FONTS_DIR = settings.get("DEFAULT", "SOURCE_FONTS_DIR")
-BUILD_FONTS_DIR = settings.get("DEFAULT", "BUILD_FONTS_DIR")
+COMMON_SOURCE_DIR = settings.get("DEFAULT", "COMMON_SOURCE_DIR")
+BUILD_FONTS_DIR = f"{settings.get('DEFAULT', 'BUILD_FONTS_DIR')}/{FAMILY}"
+# ENG_SUBSET = yes のときは tools/prepare_eng.py で前処理した欧文フォントを使う
+if settings.getboolean("DEFAULT", "ENG_SUBSET", fallback=False):
+    ENG_SOURCE_DIR = f"{settings.get('DEFAULT', 'BUILD_FONTS_DIR')}/_prepared/{FAMILY}"
+    if not os.path.isdir(ENG_SOURCE_DIR):
+        print(f"Error: {ENG_SOURCE_DIR} がありません。先に uv run tools/prepare_eng.py {FAMILY} を実行してください")
+        sys.exit(1)
+else:
+    ENG_SOURCE_DIR = f"{FAMILY_DIR}/source"
 VENDER_NAME = settings.get("DEFAULT", "VENDER_NAME")
 FONTFORGE_PREFIX = settings.get("DEFAULT", "FONTFORGE_PREFIX")
 IDEOGRAPHIC_SPACE = settings.get("DEFAULT", "IDEOGRAPHIC_SPACE")
@@ -42,11 +73,13 @@ HALF_WIDTH_12 = settings.getint("DEFAULT", "HALF_WIDTH_12")
 FULL_WIDTH_35 = settings.getint("DEFAULT", "FULL_WIDTH_35")
 ENG_X_SCALE_12 = settings.getfloat("DEFAULT", "ENG_X_SCALE_12")
 ENG_Y_SCALE = settings.getfloat("DEFAULT", "ENG_Y_SCALE")
+# 空なら 3:5 幅の横倍率を自動計算する
+ENG_X_SCALE_35 = settings.get("DEFAULT", "ENG_X_SCALE_35", fallback="").strip()
+ENG_X_SCALE_35 = float(ENG_X_SCALE_35) if ENG_X_SCALE_35 else None
 ITALIC_ANGLE = settings.getfloat("DEFAULT", "ITALIC_ANGLE")
 JP_ITALIC_SKEW = settings.getfloat("DEFAULT", "JP_ITALIC_SKEW")
 
-COPYRIGHT = """[Intel One Mono]
-Copyright 2023-2026 The Intel One Mono Project Authors https://github.com/intel/intel-one-mono
+COPYRIGHT = settings.get("DEFAULT", "ENG_COPYRIGHT").strip() + """
 
 [BIZ UDGothic]
 Copyright 2022 The BIZ UDGothic Project Authors https://github.com/googlefonts/morisawa-biz-ud-gothic
@@ -89,7 +122,7 @@ def main():
 
 def usage():
     print(
-        f"Usage: {sys.argv[0]} "
+        f"Usage: {sys.argv[0]} --family <name> "
         "[--35] [--hidden-zenkaku-space] [--jpdoc] [--nerd-font] "
         "[--do-not-delete-build-dir] [--debug]"
     )
@@ -105,7 +138,11 @@ def get_options():
         "--nerd-font": "nerd-font",
         "--debug": "debug",
     }
-    for arg in sys.argv[1:]:
+    args = sys.argv[1:]
+    # --family <name> は読み込み時に処理済み
+    i = args.index("--family")
+    del args[i : i + 2]
+    for arg in args:
         if arg in flags:
             options[flags[arg]] = True
         else:
@@ -190,9 +227,11 @@ def round_half_up(value):
 
 def open_fonts(jp_style: str, eng_style: str):
     """フォントを開き、参照グリフを解除する"""
-    jp_font = fontforge.open(f"{SOURCE_FONTS_DIR}/{JP_FONT.replace('{style}', jp_style)}")
+    jp_font = fontforge.open(
+        f"{COMMON_SOURCE_DIR}/{JP_FONT.replace('{style}', jp_style)}"
+    )
     eng_font = fontforge.open(
-        f"{SOURCE_FONTS_DIR}/{ENG_FONT.replace('{style}', eng_style)}"
+        f"{ENG_SOURCE_DIR}/{ENG_FONT.replace('{style}', eng_style)}"
     )
     for font in (jp_font, eng_font):
         font.selection.none()
@@ -340,12 +379,28 @@ def adjust_width_35_eng(eng_font):
     """欧文を 半角:全角 = 3:5 幅にする"""
     original_half_width = eng_font[0x0030].width
     after_width = int(FULL_WIDTH_35 * 3 / 5)
-    x_scale = after_width / original_half_width
+    if ENG_X_SCALE_35 is None:
+        # 半角幅に合わせて横に伸縮する (余白も同じ比率で伸縮する)
+        x_scale = after_width / original_half_width
+        centering = False
+    else:
+        # 指定の倍率で伸縮し、足りない分は左右の余白で調整する
+        x_scale = ENG_X_SCALE_35
+        centering = True
     for glyph in eng_font.glyphs():
         if glyph.width <= 0:
             continue
         multiply = max(1, round(glyph.width / original_half_width))
+        if multiply == 2:
+            # 欧文フォント自身の全角グリフ (Iosevka の矢印など) は和文の全角幅に揃える
+            new_width = FULL_WIDTH_35
+            glyph.transform(psMat.scale(FULL_WIDTH_35 / glyph.width, ENG_Y_SCALE))
+            glyph.width = new_width
+            continue
         glyph.transform(psMat.scale(x_scale, ENG_Y_SCALE))
+        if centering:
+            new_width = after_width * multiply
+            glyph.transform(psMat.translate((new_width - glyph.width) / 2, 0))
         glyph.width = after_width * multiply
 
 
@@ -368,7 +423,7 @@ def visualize_zenkaku_space(jp_font):
     glyph = jp_font[0x3000]
     width_to = glyph.width
     glyph.clear()
-    jp_font.mergeFonts(fontforge.open(f"{SOURCE_FONTS_DIR}/{IDEOGRAPHIC_SPACE}"))
+    jp_font.mergeFonts(fontforge.open(f"{COMMON_SOURCE_DIR}/{IDEOGRAPHIC_SPACE}"))
     glyph = jp_font[0x3000]
     glyph.transform(psMat.translate((width_to - glyph.width) / 2, 0))
     glyph.width = width_to
@@ -379,7 +434,7 @@ def add_nerd_font_glyphs(jp_font, eng_font):
     half_width = eng_font[0x0030].width
     # スタイル毎に開き直す (変形を重ねがけしないため)。
     # マージ後に close すると generate 時にクラッシュするため、開いたままにしておく
-    nerd_font = fontforge.open(f"{SOURCE_FONTS_DIR}/{NERD_FONT}")
+    nerd_font = fontforge.open(f"{COMMON_SOURCE_DIR}/{NERD_FONT}")
     nerd_fonts.append(nerd_font)
     nerd_font.em = EM_ASCENT + EM_DESCENT
     names = set()

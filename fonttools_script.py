@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# fontforge_script.py が出力した 欧文 / 和文 ファイルに
+# fontforge_script.py が出力した (ファミリー毎の build/<family>/ にある) 欧文 / 和文 ファイルに
 # ヒンティングを付け、1 つのフォントにマージしてテーブルを整える。
 # UDEV Gothic (https://github.com/yuru7/udev-gothic) の fonttools_script.py を参考にしている。
 
@@ -14,20 +14,28 @@ from pathlib import Path
 from fontTools import merge, ttLib
 from ttfautohint import options, ttfautohint
 
+# 第一引数: ファミリー名 (fonts/ 以下のディレクトリ名)
+if len(sys.argv) < 2 or not os.path.isfile(f"fonts/{sys.argv[1]}/font.ini"):
+    print(f"Usage: {sys.argv[0]} <family> [variant]  (family: fonts/ 以下のディレクトリ名)")
+    sys.exit(1)
+FAMILY = sys.argv[1]
+
 settings = configparser.ConfigParser()
-settings.read("build.ini", encoding="utf-8")
+settings.read(["build.ini", f"fonts/{FAMILY}/font.ini"], encoding="utf-8")
 
 FONT_NAME = settings.get("DEFAULT", "FONT_NAME")
 FONTFORGE_PREFIX = settings.get("DEFAULT", "FONTFORGE_PREFIX")
-BUILD_FONTS_DIR = settings.get("DEFAULT", "BUILD_FONTS_DIR")
+BUILD_FONTS_DIR = f"{settings.get('DEFAULT', 'BUILD_FONTS_DIR')}/{FAMILY}"
 HALF_WIDTH_12 = settings.getint("DEFAULT", "HALF_WIDTH_12")
 FULL_WIDTH_35 = settings.getint("DEFAULT", "FULL_WIDTH_35")
 WIDTH_35_STR = settings.get("DEFAULT", "WIDTH_35_STR")
+UNDERLINE_POSITION = settings.getint("DEFAULT", "UNDERLINE_POSITION")
+UNDERLINE_THICKNESS = settings.getint("DEFAULT", "UNDERLINE_THICKNESS")
 
 
 def main():
-    # 第一引数: 特定のバリエーション (例: "35", "HS") のみ処理する
-    specific_variant = sys.argv[1] if len(sys.argv) > 1 else ""
+    # 第二引数: 特定のバリエーション (例: "35", "HS") のみ処理する
+    specific_variant = sys.argv[2] if len(sys.argv) > 2 else ""
     pattern = f"{BUILD_FONTS_DIR}/{FONTFORGE_PREFIX}{FONT_NAME}{specific_variant}-*-eng.ttf"
     paths = [Path(p) for p in glob.glob(pattern)]
     if not paths:
@@ -114,9 +122,8 @@ def fix_os2_table(font, style: str, flag_35: bool):
 def fix_post_table(font, flag_35: bool):
     post = font["post"]
     post.isFixedPitch = 0 if flag_35 else 1
-    # Intel One Mono の値 (UPM 1000) を 2048 に換算
-    post.underlinePosition = -154
-    post.underlineThickness = 102
+    post.underlinePosition = UNDERLINE_POSITION
+    post.underlineThickness = UNDERLINE_THICKNESS
 
 
 def fix_name_table(font):

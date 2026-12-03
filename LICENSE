@@ -1,26 +1,18 @@
 # Licensing
 
-- 合成元のフォントはすべて SIL Open Font License, Version 1.1 で提供されています。
-  詳細は `source/LICENSE_<FontName>` を参照してください。
-  - Intel One Mono: Copyright 2023-2026 The Intel One Mono Project Authors,
-    with Reserved Font Name 'Intel'
-  - BIZ UDGothic: Copyright 2022 The BIZ UDGothic Project Authors
-  - UDEV Gothic (全角スペースのグリフ、ビルドスクリプトの参考元):
-    Copyright (c) 2022 Yuko OTAWARA, with Reserved Font Name "UDEV Gothic"
-  - Nerd Fonts (NF 版のみ): Copyright (c) 2014, Ryan L McIntyre
-- "OneUD Gothic" は SIL Open Font License, Version 1.1 で提供されます。
-- Intel One Mono の Reserved Font Name 'Intel' を保護するため、
-  本フォントおよびその派生物のフォント名に "Intel" を含めることはできません。
-- ビルドスクリプト (*.py, *.sh) は、フォントと同じく SIL OFL 1.1 の下で
-  配布します (UDEV Gothic のスクリプトを参考にしています)。
+このリポジトリは、欧文プログラミングフォントと BIZ UDゴシックを合成した
+日本語プログラミングフォントのビルド環境です。
 
-## "OneUD Gothic" licensing
+- 各フォントのライセンスは `fonts/<family>/LICENSE` を参照してください。
+  配布物にはそのファイルが同梱されます。
+  - `fonts/oneud-gothic/LICENSE`: OneUD Gothic (Intel One Mono + BIZ UDゴシック)
+  - `fonts/charonud-gothic/LICENSE`: CharonUD Gothic (Iosevka Charon Mono + BIZ UDゴシック)
+- 合成元のフォントはすべて SIL Open Font License, Version 1.1 で提供されています。
+  各ライセンスは `source/LICENSE_<FontName>` と `fonts/<family>/source/LICENSE_<FontName>` にあります。
+- ビルドスクリプト (*.py, *.sh) は SIL OFL 1.1 の下で配布します
+  (UDEV Gothic のスクリプトを参考にしています)。
 
 Copyright (c) 2026 The OneUD Gothic Project Authors
-
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
 
 
 -----------------------------------------------------------

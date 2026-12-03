@@ -1,7 +1,7 @@
 [project]
 name = "oneud-gothic"
 version = "0.1.0"
-description = "Intel One Mono と BIZ UDゴシック を合成したプログラミング用フォントのビルドスクリプト"
+description = "欧文プログラミングフォントと BIZ UDゴシック を合成した日本語フォントのビルドスクリプト"
 requires-python = ">=3.10"
 dependencies = [
     "fonttools>=4.50",
